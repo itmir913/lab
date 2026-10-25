@@ -30,13 +30,17 @@
 
     <style>
         @import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
-        html { overflow-y: scroll; }
 
         :root {
             color-scheme: light;
         }
         :root[data-theme="dark"] {
             color-scheme: dark;
+        }
+
+        /* 세로 스크롤바를 늘 띄워, 내용 길이가 바뀌어도 화면이 옆으로 밀리지 않게 한다. */
+        html {
+            overflow-y: scroll;
         }
 
         body {
