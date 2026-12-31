@@ -56,7 +56,8 @@ svg{width:20px;height:20px}
 #file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 
 #msg{margin:0;padding:12px 16px;border-radius:8px;background:var(--miss-bg);color:var(--miss-fg);white-space:pre-line}
-#msg:empty{display:none}
+#msg:empty,#note:empty{display:none}
+#note{margin:0;padding:12px 16px;border:1px solid var(--rule);border-radius:8px;background:var(--wash);color:var(--muted)}
 #bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 input[type=search]{font:inherit;width:24rem;max-width:100%;padding:8px 12px;border:1px solid var(--rule);border-radius:6px;background:var(--sheet);color:var(--ink)}
 input[type=search]:focus{border-color:var(--ink);outline:none}
@@ -73,8 +74,15 @@ input[type=search]:focus{border-color:var(--ink);outline:none}
 .stamp{flex:none;width:2.75rem;height:2.75rem;padding:0;border-radius:999px;border:1.5px dashed var(--rule-strong);background:transparent;color:var(--muted);font:inherit;font-weight:700;line-height:1;cursor:pointer}
 .stamp:hover{border-color:var(--ink);color:var(--ink)}
 .stamp[aria-pressed="true"]{border:2px solid var(--seal);color:var(--seal);transform:rotate(-12deg)}
+/* 번호 격자: 칠한 칸이 참여, 점선 칸이 미참여 */
+.seats{padding:0 16px 16px}
+.seats p{margin:0 0 8px;font-weight:600}
+.grid+p{margin-top:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(2.5rem,1fr));gap:4px;margin-top:8px}
+.seat{padding:4px 0;text-align:center;border-radius:6px;font-variant-numeric:tabular-nums;border:1px dashed var(--rule-strong);color:var(--muted)}
+.seat.on{border:1px solid var(--ink);background:var(--ink);color:var(--sheet);font-weight:700}
 .card.done{background:var(--wash)}
-.card.done h2,.card.done dl,.card.done table{opacity:.4}
+.card.done h2,.card.done dl,.card.done .seats,.card.done table{opacity:.4}
 .card h2{margin:0 0 8px;font-size:1.125rem;line-height:1.5}
 dl{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;margin:0}
 dt{color:var(--muted)}
@@ -89,14 +97,14 @@ td.no{color:var(--muted);font-variant-numeric:tabular-nums}
 
 @media print{
   :root,:root[data-theme="dark"]{color-scheme:light;--wash:#F4F5F7;--sheet:#FFFFFF;--ink:#1D2B3A;--muted:#5E6B73;--rule:#CDD6D1;--rule-strong:#8FA39A}
-  .back,#theme,header p,#drop,#bar,#msg{display:none!important}
+  .back,#theme,header p,#drop,#bar,#msg,#note{display:none!important}
   main{padding:0}
   #out{display:block}
   .card{margin-bottom:16px}
   .stamp{display:none}
   .card.done{background:none}
-  .card.done h2,.card.done dl,.card.done table{opacity:1}
-  th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .card.done h2,.card.done dl,.card.done .seats,.card.done table{opacity:1}
+  th,.seat{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
 </head>
@@ -124,6 +132,7 @@ td.no{color:var(--muted);font-variant-numeric:tabular-nums}
     <input id="file" type="file" accept=".xlsx" multiple>
   </label>
   <p id="msg" role="alert"></p>
+  <p id="note" role="status"></p>
   <div id="bar" hidden>
     <input id="q" type="search" aria-label="검색" placeholder="날짜·활동내용·장소·성명 검색">
     <span id="sum" aria-live="polite"></span>
@@ -184,10 +193,10 @@ async function readRows(file) {
 
 /* ---------- 정리 ---------- */
 function collect(rows, records) {
-  let cls = "", no = "", name = "", found = 0;
+  let cls = 0, no = "", name = "", found = 0;
   for (const r of rows) {
     const m = /^(\d)학년\s*(\d+)반/.exec(r.A || "");
-    if (m) { if (cls && cls !== m[2]) no = name = ""; cls = m[2]; continue; }
+    if (m) { const next = m[1] * 100 + +m[2]; if (cls && cls !== next) no = name = ""; cls = next; continue; }   // 학년*100+반
     if (/^\d+(\.0+)?$/.test(r.A || "")) {
       const next = String(parseInt(r.A, 10));
       if (next !== no) name = "";
@@ -197,7 +206,7 @@ function collect(rows, records) {
     if (!/^\d+(\.\d+)?$/.test(r.H || "")) continue;   // 누계시간이 숫자인 행만 기록 (머리글·빈 행·쪽 번호 행 제외)
     if (!r.D || !r.F) throw new Error("일자 또는 활동내용이 빈 기록이 있습니다");
     if (!no) throw new Error("번호가 없는 기록이 있습니다");
-    records.push({ cls: +cls || 0, no: +no, name, date: r.D, act: r.F.replace(/\s+/g, " "), place: r.E || "", hours: parseFloat(r.G) || 0 });
+    records.push({ cls, no: +no, name, date: r.D, act: r.F.replace(/\s+/g, " "), place: r.E || "", hours: parseFloat(r.G) || 0 });
     found++;
   }
   if (!found) throw new Error("봉사활동 기록을 찾지 못했습니다");
@@ -215,7 +224,11 @@ function group(records) {
 const PER_ROW = 1;
 const chunk = list => Array.from({ length: Math.ceil(list.length / PER_ROW) }, (_, i) => list.slice(i * PER_ROW, (i + 1) * PER_ROW));
 const manyClasses = () => new Set(groups.flatMap(g => g.people.map(p => p.cls))).size > 1;
-const label = (p, many) => many ? p.cls + "-" + p.no : p.no;
+const gradeOf = cls => Math.floor(cls / 100), classOf = cls => cls % 100;
+const manyGrades = () => new Set(groups.flatMap(g => g.people.map(p => gradeOf(p.cls)))).size > 1;
+// 여러 학년이 섞이면 학년까지 적는다
+const label = (p, many) => !many ? p.no : (manyGrades() ? gradeOf(p.cls) + "-" : "") + classOf(p.cls) + "-" + p.no;
+const numberHead = many => !many ? "번호" : manyGrades() ? "학년-반-번호" : "반-번호";
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -223,6 +236,24 @@ const el = (tag, cls, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
+// 반별 번호 격자. 마지막 번호는 넣은 파일 전체에서 가장 큰 번호로 본다
+function seats(g, many) {
+  const wrap = el("div", "seats");
+  for (const cls of new Set(g.people.map(p => p.cls))) {
+    const last = Math.max(...groups.flatMap(x => x.people).filter(p => p.cls === cls).map(p => p.no));
+    const joined = new Set(g.people.filter(p => p.cls === cls).map(p => p.no));
+    const all = Array.from({ length: last }, (_, i) => i + 1), missing = all.filter(n => !joined.has(n));
+    const grid = el("div", "grid");
+    grid.setAttribute("role", "img");
+    grid.setAttribute("aria-label", "참여 번호: " + [...joined].join(", "));
+    grid.append(...all.map(n => el("span", joined.has(n) ? "seat on" : "seat", n)));
+    let text = (many ? (manyGrades() ? gradeOf(cls) + "학년 " : "") + classOf(cls) + "반 " : "") + "참여 " + joined.size + " / " + last;
+    // 대부분 참여한 활동만 빠진 번호를 적는다
+    if (missing.length && joined.size * 2 >= last) text += " · 미참여: " + missing.join(", ");
+    wrap.append(el("p", "", text), grid);
+  }
+  return wrap;
+}
 function card(g, many) {
   const box = el("section", "card"), info = el("div", "info"), meta = el("dl");
   for (const [k, v] of [["장소", g.place], ["봉사기간", g.date], ["시간", g.hours + "시간"], ["인원", g.people.length + "명"]]) {
@@ -243,12 +274,12 @@ function card(g, many) {
   top.append(el("h2", "", g.act), stamp);
   info.append(top, meta);
   const table = el("table"), head = table.insertRow();
-  head.append(el("th", "", many ? "반-번호" : "번호"), el("th", "", "이름"));
+  head.append(el("th", "", numberHead(many)), el("th", "", "이름"));
   for (const p of g.people) {
     const tr = table.insertRow();
     tr.append(el("td", "no", label(p, many)), el("td", "", p.name));
   }
-  box.append(info, table);
+  box.append(info, seats(g, many), table);
   return box;
 }
 const shown = () => {
@@ -318,9 +349,9 @@ function sheetXml(rows, widths, merges = []) {
     + '<pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>';
 }
 function workbook(list) {
-  const many = manyClasses(), merges = [];
+  const many = manyClasses(), grades = manyGrades(), merges = [];
   const top = [...HEAD.slice(0, 5)];
-  for (let i = 0; i < PER_ROW; i++) top.push(many ? "반-번호" : "번호", "성명");
+  for (let i = 0; i < PER_ROW; i++) top.push(numberHead(many), "성명");
   const rows = [top];
   for (const g of list) {
     const lines = chunk(g.people), first = rows.length + 1;
@@ -333,8 +364,8 @@ function workbook(list) {
   }
   const sheets = [
     ["활동별", rows, [24, 26, 34, 7, 7, ...Array(PER_ROW).fill([9, 12]).flat()], merges],
-    ["학생별 목록", [["장소", "봉사활동 기간", "봉사활동 내용", "시간", "반", "번호", "성명"],
-      ...list.flatMap(g => g.people.map(p => [g.place, g.date, g.act, g.hours, p.cls, p.no, p.name]))], [24, 26, 34, 7, 6, 7, 10]],
+    ["학생별 목록", [["장소", "봉사활동 기간", "봉사활동 내용", "시간", ...(grades ? ["학년"] : []), "반", "번호", "성명"],
+      ...list.flatMap(g => g.people.map(p => [g.place, g.date, g.act, g.hours, ...(grades ? [gradeOf(p.cls)] : []), classOf(p.cls), p.no, p.name]))], [24, 26, 34, 7, ...(grades ? [6] : []), 6, 7, 10]],
   ];
   const ns = "http://schemas.openxmlformats.org/", rel = ns + "officeDocument/2006/relationships";
   const type = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
@@ -360,6 +391,8 @@ async function load(files) {
   }
   groups = group(records);
   done.clear();
+  const grades = [...new Set(groups.flatMap(g => g.people.map(x => gradeOf(x.cls))))].filter(Boolean).sort();
+  $("note").textContent = grades.length > 1 ? grades.map(n => n + "학년").join(", ") + " 기록이 함께 들어 있습니다." : "";
   $("msg").textContent = errors.join("\n");
   $("bar").hidden = !groups.length;
   $("q").value = "";
