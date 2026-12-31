@@ -214,13 +214,23 @@ function collect(rows, records) {
 function group(records) {
   const map = new Map();
   for (const x of records) {
-    const key = JSON.stringify([x.date, x.act, x.place, x.hours]);
-    if (!map.has(key)) map.set(key, { date: x.date, act: x.act, place: x.place, hours: x.hours, people: new Map() });
-    map.get(key).people.set(x.cls + "-" + x.no, { cls: x.cls, no: x.no, name: x.name });
+    const key = JSON.stringify([x.date, x.act, x.place]);
+    if (!map.has(key)) map.set(key, { date: x.date, act: x.act, place: x.place, people: new Map() });
+    const people = map.get(key).people, id = x.cls + "-" + x.no;
+    if (!people.has(id)) people.set(id, { cls: x.cls, no: x.no, name: x.name, hours: new Set() });
+    people.get(id).hours.add(x.hours);   // 같은 기록이 두 번 들어오면 한 번만 남는다
   }
   return [...map.values()].map(g => ({ ...g, people: [...g.people.values()].sort((a, b) => a.cls - b.cls || a.no - b.no) }))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.act.localeCompare(b.act, "ko") || a.hours - b.hours);
+    .sort((a, b) => a.date.localeCompare(b.date) || a.act.localeCompare(b.act, "ko"));
 }
+// 학생 한 명의 시간 (서로 다른 기록이 둘 이상이면 모두 적는다)
+const hoursOf = p => p.hours.size === 1 ? [...p.hours][0] : [...p.hours].sort((a, b) => a - b).join(", ");
+const mixed = g => new Set(g.people.map(hoursOf)).size > 1;
+const hoursText = g => {
+  if (!mixed(g)) return hoursOf(g.people[0]) + "시간";
+  const all = g.people.flatMap(p => [...p.hours]);
+  return Math.min(...all) + "~" + Math.max(...all) + "시간 (학생별로 다름)";
+};
 const PER_ROW = 1;
 const chunk = list => Array.from({ length: Math.ceil(list.length / PER_ROW) }, (_, i) => list.slice(i * PER_ROW, (i + 1) * PER_ROW));
 const manyClasses = () => new Set(groups.flatMap(g => g.people.map(p => p.cls))).size > 1;
@@ -256,11 +266,11 @@ function seats(g, many) {
 }
 function card(g, many) {
   const box = el("section", "card"), info = el("div", "info"), meta = el("dl");
-  for (const [k, v] of [["장소", g.place], ["봉사기간", g.date], ["시간", g.hours + "시간"], ["인원", g.people.length + "명"]]) {
+  for (const [k, v] of [["장소", g.place], ["봉사기간", g.date], ["시간", hoursText(g)], ["인원", g.people.length + "명"]]) {
     meta.append(el("dt", "", k), el("dd", "", v));
   }
   const top = el("div", "card-head"), stamp = el("button", "stamp");
-  const key = JSON.stringify([g.date, g.act, g.place, g.hours]);
+  const key = JSON.stringify([g.date, g.act, g.place]);
   const mark = () => {
     const on = done.has(key);
     box.classList.toggle("done", on);
@@ -274,10 +284,13 @@ function card(g, many) {
   top.append(el("h2", "", g.act), stamp);
   info.append(top, meta);
   const table = el("table"), head = table.insertRow();
+  const diff = mixed(g);
   head.append(el("th", "", numberHead(many)), el("th", "", "이름"));
+  if (diff) head.append(el("th", "", "시간"));
   for (const p of g.people) {
     const tr = table.insertRow();
     tr.append(el("td", "no", label(p, many)), el("td", "", p.name));
+    if (diff) tr.append(el("td", "", hoursOf(p)));
   }
   box.append(info, seats(g, many), table);
   return box;
@@ -354,18 +367,19 @@ function workbook(list) {
   for (let i = 0; i < PER_ROW; i++) top.push(numberHead(many), "성명");
   const rows = [top];
   for (const g of list) {
-    const lines = chunk(g.people), first = rows.length + 1;
+    const lines = chunk(g.people), first = rows.length + 1, diff = mixed(g);
     lines.forEach((line, i) => {
-      const row = i ? ["", "", "", "", ""] : [g.place, g.date, g.act, g.hours, g.people.length];
+      const row = i ? ["", "", "", "", ""] : [g.place, g.date, g.act, hoursOf(g.people[0]), g.people.length];
+      if (diff) row[3] = hoursOf(line[0]);
       for (let k = 0; k < PER_ROW; k++) row.push(line[k] ? label(line[k], many) : "", line[k] ? line[k].name : "");
       rows.push(row);
     });
-    if (lines.length > 1) for (const c of "ABCDE") merges.push(`${c}${first}:${c}${rows.length}`);
+    if (lines.length > 1) for (const c of diff ? "ABCE" : "ABCDE") merges.push(`${c}${first}:${c}${rows.length}`);
   }
   const sheets = [
     ["활동별", rows, [24, 26, 34, 7, 7, ...Array(PER_ROW).fill([9, 12]).flat()], merges],
     ["학생별 목록", [["장소", "봉사활동 기간", "봉사활동 내용", "시간", ...(grades ? ["학년"] : []), "반", "번호", "성명"],
-      ...list.flatMap(g => g.people.map(p => [g.place, g.date, g.act, g.hours, ...(grades ? [gradeOf(p.cls)] : []), classOf(p.cls), p.no, p.name]))], [24, 26, 34, 7, ...(grades ? [6] : []), 6, 7, 10]],
+      ...list.flatMap(g => g.people.map(p => [g.place, g.date, g.act, hoursOf(p), ...(grades ? [gradeOf(p.cls)] : []), classOf(p.cls), p.no, p.name]))], [24, 26, 34, 7, ...(grades ? [6] : []), 6, 7, 10]],
   ];
   const ns = "http://schemas.openxmlformats.org/", rel = ns + "officeDocument/2006/relationships";
   const type = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
