@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script>
+  // 그리기 전에 테마를 정한다 (저장한 값 → 기기 설정). 다른 페이지와 같은 'theme' 키를 쓴다
+  (function () {
+    var theme = null;
+    try { theme = localStorage.getItem('theme'); } catch (e) {}
+    if (theme !== 'light' && theme !== 'dark') {
+      theme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.dataset.theme = theme;
+  })();
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>학교생활기록부 봉사활동상황</title>
+<link rel="icon" href="https://luminousky.com/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="https://luminousky.com/apple-touch-icon.png">
+<style>
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+
+/* teacher-utility-kit의 출결신고서 대조와 같은 색 */
+:root{color-scheme:light;--wash:#F4F5F7;--sheet:#FFFFFF;--ink:#1D2B3A;--ink-soft:#2C3E52;--muted:#5E6B73;--rule:#CDD6D1;--rule-strong:#8FA39A;--seal:#C2352B;--miss-bg:#F7E1DE;--miss-fg:#A3271F}
+:root[data-theme="dark"]{color-scheme:dark;--wash:#1B2530;--sheet:#121A22;--ink:#E6EDF3;--ink-soft:#CBD7E1;--muted:#93A4B3;--rule:#2B3A49;--rule-strong:#566D80;--seal:#FF7A6E;--miss-bg:#3A1E1C;--miss-fg:#F6958B}
+
+*{box-sizing:border-box}
+html{scrollbar-gutter:stable}
+body{margin:0;min-height:100vh;background:var(--sheet);color:var(--ink);font-family:"Pretendard Variable",Pretendard,system-ui,sans-serif;font-size:1rem;line-height:1.5;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word}
+main{max-width:1536px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+header{min-width:0;max-width:48rem}
+h1{margin:8px 0;font-size:2rem;line-height:1.25;letter-spacing:-.02em}
+header p{margin:0;color:var(--muted);line-height:1.625}
+.back,#theme{border:1px solid var(--rule);border-radius:999px;background:var(--sheet);color:var(--muted)}
+.back{display:inline-flex;align-items:center;gap:6px;padding:6px 12px 6px 10px;font-weight:600;text-decoration:none}
+.back:hover,#theme:hover{border-color:var(--ink);color:var(--ink)}
+#theme{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0;cursor:pointer}
+svg{width:20px;height:20px}
+.back svg{width:16px;height:16px}
+.icon-sun{display:none}
+:root[data-theme="dark"] .icon-sun{display:block}
+:root[data-theme="dark"] .icon-moon{display:none}
+
+#drop{display:block;border:2px dashed var(--rule-strong);border-radius:8px;padding:20px;cursor:pointer;transition:border-color .15s,background .15s}
+#drop:hover,#drop.over{border-color:var(--ink)}
+#drop.over{background:var(--wash)}
+#drop:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.drop-title{display:block;font-size:1.125rem;font-weight:600}
+.guide{display:block;margin-top:8px;color:var(--muted);line-height:1.625}
+.guide b{color:var(--ink);font-weight:600}
+.drop-action{display:block;margin-top:16px;padding-top:12px;border-top:1px dashed var(--rule);font-weight:500}
+#file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+
+#msg{margin:0;padding:12px 16px;border-radius:8px;background:var(--miss-bg);color:var(--miss-fg);white-space:pre-line}
+#msg:empty{display:none}
+#bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+input[type=search]{font:inherit;width:24rem;max-width:100%;padding:8px 12px;border:1px solid var(--rule);border-radius:6px;background:var(--sheet);color:var(--ink)}
+input[type=search]:focus{border-color:var(--ink);outline:none}
+#sum{font-weight:600}
+#save{margin-left:auto;font:inherit;font-weight:600;padding:9px 20px;border:0;border-radius:6px;background:var(--ink);color:var(--sheet);cursor:pointer}
+#save:hover{background:var(--ink-soft)}
+#save:disabled{background:var(--rule);color:var(--muted);cursor:default}
+
+#out{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(22rem,100%),1fr));gap:16px;align-items:start}
+.card{border:1px solid var(--rule);border-radius:8px;overflow:hidden;break-inside:avoid}
+.info{padding:16px}
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+/* 확인 도장: 비어 있으면 점선 원, 누르면 인주색 '확인' 날인. 카드는 흐려진다 */
+.stamp{flex:none;width:2.75rem;height:2.75rem;padding:0;border-radius:999px;border:1.5px dashed var(--rule-strong);background:transparent;color:var(--muted);font:inherit;font-weight:700;line-height:1;cursor:pointer}
+.stamp:hover{border-color:var(--ink);color:var(--ink)}
+.stamp[aria-pressed="true"]{border:2px solid var(--seal);color:var(--seal);transform:rotate(-12deg)}
+.card.done{background:var(--wash)}
+.card.done h2,.card.done dl,.card.done table{opacity:.4}
+.card h2{margin:0 0 8px;font-size:1.125rem;line-height:1.5}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;margin:0}
+dt{color:var(--muted)}
+dd{margin:0;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse}
+th,td{padding:6px 16px;text-align:left}
+th{background:var(--wash);color:var(--muted);font-weight:600;border-top:1px solid var(--rule);border-bottom:3px double var(--rule-strong)}
+th:first-child{width:35%}
+tr+tr td{border-top:1px solid var(--rule)}
+td.no{color:var(--muted);font-variant-numeric:tabular-nums}
+.empty{grid-column:1/-1;margin:0;padding:48px 16px;text-align:center;color:var(--muted)}
+
+@media print{
+  :root,:root[data-theme="dark"]{color-scheme:light;--wash:#F4F5F7;--sheet:#FFFFFF;--ink:#1D2B3A;--muted:#5E6B73;--rule:#CDD6D1;--rule-strong:#8FA39A}
+  .back,#theme,header p,#drop,#bar,#msg{display:none!important}
+  main{padding:0}
+  #out{display:block}
+  .card{margin-bottom:16px}
+  .stamp{display:none}
+  .card.done{background:none}
+  .card.done h2,.card.done dl,.card.done table{opacity:1}
+  th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <header>
+      <a class="back" href="../">
+        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg>
+        Lab
+      </a>
+      <h1>학교생활기록부 봉사활동상황</h1>
+      <p>봉사활동상황 엑셀 파일을 활동별 참여 학생 명단으로 정리합니다. 모든 처리는 이 브라우저 내에서만 수행되며, 파일은 외부로 전송·저장되지 않습니다.</p>
+    </header>
+    <button id="theme" type="button">
+      <svg class="icon-moon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M17.3 12.4A7.5 7.5 0 0 1 7.6 2.7a7.5 7.5 0 1 0 9.7 9.7Z"/></svg>
+      <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.6"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></svg>
+    </button>
+  </div>
+
+  <label id="drop" for="file">
+    <span class="drop-title">봉사활동상황 엑셀</span>
+    <span class="guide">학교생활기록부 → 학생부 항목별 조회 → 봉사활동상황(현재학년) → <b>Xls data 저장</b></span>
+    <span class="drop-action">파일을 선택하거나 이 영역에 드래그하세요 (.xlsx, 여러 반 파일을 한 번에 넣을 수 있습니다)</span>
+    <input id="file" type="file" accept=".xlsx" multiple>
+  </label>
+  <p id="msg" role="alert"></p>
+  <div id="bar" hidden>
+    <input id="q" type="search" aria-label="검색" placeholder="날짜·활동내용·장소·성명 검색">
+    <span id="sum" aria-live="polite"></span>
+    <button id="save" type="button">엑셀로 내보내기</button>
+  </div>
+  <div id="out"></div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let groups = [];
+const done = new Set();   // 확인 완료한 활동 (검색으로 다시 그려도 유지)
+
+/* ---------- xlsx 읽기 ---------- */
+async function unzip(buf) {
+  const v = new DataView(buf), files = {};
+  let e = buf.byteLength - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("xlsx 파일이 아니거나 암호가 걸려 있습니다");
+  let p = v.getUint32(e + 16, true);
+  for (let i = v.getUint16(e + 10, true); i > 0; i--) {
+    const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true);
+    const n = v.getUint16(p + 28, true), skip = v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    const at = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, n));
+    const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+    files[name] = { method, data: new Uint8Array(buf, start, size) };
+    p += 46 + n + skip;
+  }
+  return async name => {
+    const f = files[name];
+    if (!f) return null;
+    const blob = new Blob([f.data]);
+    const s = f.method ? blob.stream().pipeThrough(new DecompressionStream("deflate-raw")) : blob.stream();
+    return new DOMParser().parseFromString(await new Response(s).text(), "application/xml");
+  };
+}
+const tags = (node, name) => [...node.getElementsByTagNameNS("*", name)];
+const textOf = node => tags(node, "t").filter(t => t.parentNode.localName !== "rPh").map(t => t.textContent).join("");
+
+async function readRows(file) {
+  const read = await unzip(await file.arrayBuffer());
+  const sst = await read("xl/sharedStrings.xml");
+  const strings = sst ? tags(sst, "si").map(textOf) : [];
+  const sheet = await read("xl/worksheets/sheet1.xml");
+  if (!sheet) throw new Error("첫 번째 시트를 찾을 수 없습니다");
+  return tags(sheet, "row").map(row => {
+    const cells = {};
+    for (const c of tags(row, "c")) {
+      const col = (c.getAttribute("r") || "").replace(/\d/g, "");
+      const v = tags(c, "v")[0], type = c.getAttribute("t");
+      const val = type === "inlineStr" ? textOf(c) : !v ? "" : type === "s" ? strings[+v.textContent] : v.textContent;
+      cells[col] = String(val ?? "").trim();
+    }
+    return cells;
+  });
+}
+
+/* ---------- 정리 ---------- */
+function collect(rows, records) {
+  let cls = "", no = "", name = "", found = 0;
+  for (const r of rows) {
+    const m = /^(\d)학년\s*(\d+)반/.exec(r.A || "");
+    if (m) { if (cls && cls !== m[2]) no = name = ""; cls = m[2]; continue; }
+    if (/^\d+(\.0+)?$/.test(r.A || "")) {
+      const next = String(parseInt(r.A, 10));
+      if (next !== no) name = "";
+      no = next;
+      name = r.B || name;       // 쪽이 넘어가 성명이 비어 있으면 앞의 이름 유지
+    }
+    if (!/^\d+(\.\d+)?$/.test(r.H || "")) continue;   // 누계시간이 숫자인 행만 기록 (머리글·빈 행·쪽 번호 행 제외)
+    if (!r.D || !r.F) throw new Error("일자 또는 활동내용이 빈 기록이 있습니다");
+    if (!no) throw new Error("번호가 없는 기록이 있습니다");
+    records.push({ cls: +cls || 0, no: +no, name, date: r.D, act: r.F.replace(/\s+/g, " "), place: r.E || "", hours: parseFloat(r.G) || 0 });
+    found++;
+  }
+  if (!found) throw new Error("봉사활동 기록을 찾지 못했습니다");
+}
+function group(records) {
+  const map = new Map();
+  for (const x of records) {
+    const key = JSON.stringify([x.date, x.act, x.place, x.hours]);
+    if (!map.has(key)) map.set(key, { date: x.date, act: x.act, place: x.place, hours: x.hours, people: new Map() });
+    map.get(key).people.set(x.cls + "-" + x.no, { cls: x.cls, no: x.no, name: x.name });
+  }
+  return [...map.values()].map(g => ({ ...g, people: [...g.people.values()].sort((a, b) => a.cls - b.cls || a.no - b.no) }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.act.localeCompare(b.act, "ko") || a.hours - b.hours);
+}
+const PER_ROW = 1;
+const chunk = list => Array.from({ length: Math.ceil(list.length / PER_ROW) }, (_, i) => list.slice(i * PER_ROW, (i + 1) * PER_ROW));
+const manyClasses = () => new Set(groups.flatMap(g => g.people.map(p => p.cls))).size > 1;
+const label = (p, many) => many ? p.cls + "-" + p.no : p.no;
+
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+function card(g, many) {
+  const box = el("section", "card"), info = el("div", "info"), meta = el("dl");
+  for (const [k, v] of [["장소", g.place], ["봉사기간", g.date], ["시간", g.hours + "시간"], ["인원", g.people.length + "명"]]) {
+    meta.append(el("dt", "", k), el("dd", "", v));
+  }
+  const top = el("div", "card-head"), stamp = el("button", "stamp");
+  const key = JSON.stringify([g.date, g.act, g.place, g.hours]);
+  const mark = () => {
+    const on = done.has(key);
+    box.classList.toggle("done", on);
+    stamp.setAttribute("aria-pressed", on);
+    stamp.textContent = on ? "확인" : "✓";
+  };
+  stamp.type = "button";
+  stamp.setAttribute("aria-label", g.act + " 확인 완료");
+  stamp.onclick = () => { if (!done.delete(key)) done.add(key); mark(); };
+  mark();
+  top.append(el("h2", "", g.act), stamp);
+  info.append(top, meta);
+  const table = el("table"), head = table.insertRow();
+  head.append(el("th", "", many ? "반-번호" : "번호"), el("th", "", "이름"));
+  for (const p of g.people) {
+    const tr = table.insertRow();
+    tr.append(el("td", "no", label(p, many)), el("td", "", p.name));
+  }
+  box.append(info, table);
+  return box;
+}
+const shown = () => {
+  const q = $("q").value.trim().toLowerCase();
+  return groups.filter(g => !q || [g.date, g.act, g.place, ...g.people.map(p => p.name)].join(" ").toLowerCase().includes(q));
+};
+const HEAD = ["장소", "봉사활동 기간", "봉사활동 내용", "시간", "인원", "참여 학생"];
+
+function render() {
+  const many = manyClasses(), list = shown();
+  $("out").replaceChildren(...(list.length ? list.map(g => card(g, many)) : [el("p", "empty", "검색 결과가 없습니다.")]));
+  $("save").disabled = !list.length;
+  $("sum").textContent = "활동 " + list.length + "건";
+}
+
+/* ---------- xlsx 쓰기 ---------- */
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], dir = [];
+  let at = 0;
+  for (const [name, text] of files) {
+    const nm = enc.encode(name), data = enc.encode(text);
+    let c = 0xffffffff;
+    for (const b of data) c = CRC[(c ^ b) & 255] ^ (c >>> 8);
+    c = (c ^ 0xffffffff) >>> 0;
+    const head = (len, sig, o) => {
+      const v = new DataView(new ArrayBuffer(len));
+      v.setUint32(0, sig, true);
+      v.setUint16(o, 20, true);
+      v.setUint16(o + 2, 0x0800, true);
+      v.setUint16(o + 8, 33, true);
+      v.setUint32(o + 10, c, true);
+      v.setUint32(o + 14, data.length, true);
+      v.setUint32(o + 18, data.length, true);
+      v.setUint16(o + 22, nm.length, true);
+      return v;
+    };
+    const local = head(30, 0x04034b50, 4), central = head(46, 0x02014b50, 6);
+    central.setUint16(4, 20, true);
+    central.setUint32(42, at, true);
+    parts.push(local, nm, data);
+    dir.push(central, nm);
+    at += 30 + nm.length + data.length;
+  }
+  const size = dir.reduce((s, x) => s + x.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true);
+  end.setUint32(16, at, true);
+  return new Blob([...parts, ...dir, end], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+const esc = s => String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function sheetXml(rows, widths, merges = []) {
+  const cell = (v, head) => {
+    const s = head ? 1 : 2;
+    return typeof v === "number" ? `<c s="${s}"><v>${v}</v></c>` : `<c t="inlineStr" s="${s}"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
+  };
+  return '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
+    + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews>'
+    + "<cols>" + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("") + "</cols>"
+    + "<sheetData>" + rows.map((r, i) => "<row>" + r.map(v => cell(v, i === 0)).join("") + "</row>").join("") + "</sheetData>"
+    + (merges.length ? "" : `<autoFilter ref="A1:${String.fromCharCode(64 + widths.length)}${rows.length}"/>`)
+    + (merges.length ? `<mergeCells count="${merges.length}">` + merges.map(m => `<mergeCell ref="${m}"/>`).join("") + "</mergeCells>" : "")
+    + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>'
+    + '<pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>';
+}
+function workbook(list) {
+  const many = manyClasses(), merges = [];
+  const top = [...HEAD.slice(0, 5)];
+  for (let i = 0; i < PER_ROW; i++) top.push(many ? "반-번호" : "번호", "성명");
+  const rows = [top];
+  for (const g of list) {
+    const lines = chunk(g.people), first = rows.length + 1;
+    lines.forEach((line, i) => {
+      const row = i ? ["", "", "", "", ""] : [g.place, g.date, g.act, g.hours, g.people.length];
+      for (let k = 0; k < PER_ROW; k++) row.push(line[k] ? label(line[k], many) : "", line[k] ? line[k].name : "");
+      rows.push(row);
+    });
+    if (lines.length > 1) for (const c of "ABCDE") merges.push(`${c}${first}:${c}${rows.length}`);
+  }
+  const sheets = [
+    ["활동별", rows, [24, 26, 34, 7, 7, ...Array(PER_ROW).fill([9, 12]).flat()], merges],
+    ["학생별 목록", [["장소", "봉사활동 기간", "봉사활동 내용", "시간", "반", "번호", "성명"],
+      ...list.flatMap(g => g.people.map(p => [g.place, g.date, g.act, g.hours, p.cls, p.no, p.name]))], [24, 26, 34, 7, 6, 7, 10]],
+  ];
+  const ns = "http://schemas.openxmlformats.org/", rel = ns + "officeDocument/2006/relationships";
+  const type = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+  const border = '<border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border>';
+  const align = '<alignment horizontal="center" vertical="center" wrapText="1"/>';
+  return zip([
+    ["[Content_Types].xml", `<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${type}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${type}styles+xml"/>`
+      + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${type}worksheet+xml"/>`).join("") + "</Types>"],
+    ["_rels/.rels", `<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml", `<workbook xmlns="${ns}spreadsheetml/2006/main" xmlns:r="${rel}"><sheets>` + sheets.map((s, i) => `<sheet name="${s[0]}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("") + "</sheets></workbook>"],
+    ["xl/_rels/workbook.xml.rels", `<Relationships xmlns="${ns}package/2006/relationships">` + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${rel}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("") + `<Relationship Id="rId9" Type="${rel}/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/styles.xml", `<styleSheet xmlns="${ns}spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="맑은 고딕"/></font><font><b/><sz val="10"/><name val="맑은 고딕"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/></patternFill></fill></fills><borders count="2"><border/>${border}</borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${align}</xf><xf borderId="1" applyBorder="1" applyAlignment="1">${align}</xf></cellXfs></styleSheet>`],
+    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s[1], s[2], s[3])]),
+  ]);
+}
+
+/* ---------- 화면 ---------- */
+async function load(files) {
+  const records = [], errors = [];
+  for (const f of files) {
+    try { const one = []; collect(await readRows(f), one); records.push(...one); }
+    catch (e) { errors.push(f.name + ": " + e.message); }
+  }
+  groups = group(records);
+  done.clear();
+  $("msg").textContent = errors.join("\n");
+  $("bar").hidden = !groups.length;
+  $("q").value = "";
+  if (groups.length) render(); else $("out").replaceChildren();
+}
+$("file").onchange = e => { load([...e.target.files]); e.target.value = ""; };
+for (const type of ["dragover", "dragleave", "drop"]) document.addEventListener(type, e => {
+  e.preventDefault();
+  $("drop").classList.toggle("over", type === "dragover");
+  if (type === "drop" && e.dataTransfer.files.length) load([...e.dataTransfer.files]);
+});
+$("q").oninput = render;
+const syncTheme = () => $("theme").setAttribute("aria-label", document.documentElement.dataset.theme === "dark" ? "밝은 화면으로 바꾸기" : "어두운 화면으로 바꾸기");
+syncTheme();
+$("theme").onclick = () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+  syncTheme();
+};
+$("save").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(workbook(shown()));
+  a.download = "봉사활동_활동별.xlsx";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+</script>
+</body>
+</html>
